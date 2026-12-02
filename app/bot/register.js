@@ -121,6 +121,38 @@ const searchs = {
   ],
 };
 
+const free = {
+  name: "free",
+  description: "サイトの登録データから、集まりやすい日を表示します。",
+  options: [
+    {
+      type: ApplicationCommandOptionType.String,
+      name: "month",
+      description: "対象の月",
+      required: true,
+      choices: [
+        { name: "今月", value: "current", },
+        { name: "来月", value: "next", },
+        { name: "再来月", value: "next2", },
+      ],
+    },
+    {
+      type: ApplicationCommandOptionType.String,
+      name: "members",
+      description: "この人たちだけで集計 (サイトの登録名をカンマかスペース区切り)",
+      required: false,
+    },
+    {
+      type: ApplicationCommandOptionType.Integer,
+      name: "count",
+      description: "表示する日数 (1〜10、初期値5)",
+      required: false,
+      min_value: 1,
+      max_value: 10,
+    },
+  ],
+};
+
 const omikuji = {
   name: "omikuji",
   description: "本日の運勢が占えます",
@@ -140,7 +172,7 @@ const notice = {
 };
 
 
-const commands = [hello, add, show, deletes, corrects, searchs, omikuji, roles, notice];
+const commands = [hello, add, show, deletes, corrects, searchs, free, omikuji, roles, notice];
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds],

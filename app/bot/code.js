@@ -13,6 +13,17 @@ const {
 const { DynamicLoader } = require("bcdice");
 const { UserDefinedDiceTable } = require("bcdice");
 const wait = require("util");
+const { getSheetData } = require("../sheetData");
+const {
+  MONTH_LABELS,
+  parseMembers,
+  summarizeMonth,
+  rankDays,
+  formatDay,
+} = require("./availability");
+
+// サイトのURL
+const site_url = "https://dentaku-bot.vercel.app";
 
 // v14では Intents ではなく GatewayIntentBits を使用します
 const options = { 
@@ -195,6 +206,79 @@ const commands = {
 
     modal.addComponents(new ActionRowBuilder().addComponents(input));
     await interaction.showModal(modal);
+  },
+
+  //---------------------------------------------------
+  // 空き日程 (サイトの登録データから集まりやすい日を表示)
+  //---------------------------------------------------
+  async free(interaction) {
+    const month = interaction.options.getString("month");
+    const members = parseMembers(interaction.options.getString("members"));
+    const count = interaction.options.getInteger("count") ?? 5;
+    const monthLabel = MONTH_LABELS[month] ?? month;
+
+    //スプレッドシートの読み込みを待つ
+    await interaction.deferReply();
+
+    let allData;
+    try {
+      allData = await getSheetData();
+    } catch (error) {
+      console.error("空き日程の取得エラー:", error);
+      allData = null;
+    }
+
+    const items = allData?.[month];
+    if (!Array.isArray(items) || items.length === 0) {
+      return interaction.editReply({
+        content: `${monthLabel}の登録データを取得できませんでした。時間をおいて再度お試しください。`,
+      });
+    }
+
+    const { users, unknownMembers, days } = summarizeMonth(items, {
+      members,
+      today: new Date(),
+      skipPast: month === "current",
+    });
+
+    const notes = [];
+    if (unknownMembers.length > 0) {
+      notes.push(`⚠ サイトに登録が見つからない名前: ${unknownMembers.join("、")}`);
+    }
+
+    if (users.length === 0) {
+      return interaction.editReply({
+        content: [
+          members.length > 0
+            ? "指定された名前の登録が見つかりませんでした。サイトの登録名で指定してください。"
+            : `${monthLabel}はまだ誰も登録していません。`,
+          `[サイトで登録する](<${site_url}>)`,
+        ].join("\n"),
+      });
+    }
+
+    const ranked = rankDays(days, count);
+    const embed = new EmbedBuilder()
+      .setColor(0x0099ff)
+      .setTitle(`${monthLabel}の集まりやすい日`)
+      .setURL(site_url)
+      .setDescription(
+        [
+          members.length > 0
+            ? `対象: ${users.join("、")}`
+            : `対象: 登録済みの${users.length}人`,
+          ...notes,
+        ].join("\n"),
+      )
+      .setFooter({ text: "◎全日可 / 一部: △日中・▽夜・時間指定" });
+
+    if (ranked.length === 0) {
+      embed.addFields({ name: "該当する日がありません", value: "参加できる人がいる日が見つかりませんでした。" });
+    } else {
+      embed.addFields(ranked.map((day) => formatDay(day, users.length)));
+    }
+
+    return interaction.editReply({ embeds: [embed] });
   },
 
   //---------------------------------------------------
